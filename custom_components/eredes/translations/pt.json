@@ -43,26 +43,42 @@
   "options": {
     "step": {
       "init": {
-        "title": "Opcoes E-REDES"
+        "title": "Comparação BC EasyHAN e histórico",
+        "description": "Seleciona um utility_meter diário, sem tarifas nem desvio da meia-noite, alimentado pela energia importada acumulada do EasyHAN. A comparação usa last_period (ontem). A fonte Energia controla apenas novas importações E-REDES: escolhe manualmente uma única fonte no painel Energia. O modo EasyHAN não apaga estatísticas anteriores. Intervalos: end = timestamp no fim dos 15 minutos; start = início. Confirma com uma amostra da API.",
+        "data": {
+          "easyhan_enabled": "Ativar comparação",
+          "easyhan_daily_entity": "Contador diário EasyHAN (utility_meter)",
+          "tolerance_kwh": "Tolerância absoluta (kWh)",
+          "tolerance_percent": "Tolerância relativa (%)",
+          "energy_source": "Fonte para o painel Energia (eredes / easyhan)",
+          "meter_timezone": "Fuso horário do contador",
+          "interval_timestamp": "Timestamp do intervalo (end / start)"
+        }
       }
     },
-    "abort": {
-      "no_options": "Nao existem opcoes disponiveis para esta integracao"
+    "error": {
+      "entity_required": "Seleciona o contador diário EasyHAN."
     }
   },
   "entity": {
     "sensor": {
-      "energy_total": {
-        "name": "Energia Total"
+      "energy": {
+        "name": "Consumo de ontem"
       },
-      "energy_today": {
-        "name": "Energia Hoje"
+      "power": {
+        "name": "Potência média do último intervalo"
       },
-      "energy_yesterday": {
-        "name": "Energia Ontem"
+      "easyhan_kwh": {
+        "name": "EasyHAN ontem"
       },
-      "power_current": {
-        "name": "Potencia Atual"
+      "difference_kwh": {
+        "name": "Diferença de energia"
+      },
+      "difference_percent": {
+        "name": "Diferença percentual"
+      },
+      "comparison_status": {
+        "name": "Estado da comparação"
       }
     }
   }

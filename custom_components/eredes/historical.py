@@ -1,4 +1,4 @@
-"""Historical data import for E-REDES integration."""
+"""Idempotent, dated E-REDES external statistics; no EasyHAN writes."""
 
 from __future__ import annotations
 
@@ -17,8 +17,10 @@ from homeassistant.components.recorder.statistics import (
     get_last_statistics,
 )
 from homeassistant.const import UnitOfEnergy
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+from .periods import INTERVAL, unique_intervals, yesterday_window
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -27,32 +29,26 @@ if TYPE_CHECKING:
     from .eredes_api.models import ConsumptionReading
 
 _LOGGER = logging.getLogger(__name__)
-
-# Maximum days to fetch in a single request (API limit)
 MAX_DAYS_PER_REQUEST = 31
-
-# Total days of history to import
-TOTAL_HISTORY_DAYS = 365  # 1 year
+TOTAL_HISTORY_DAYS = 365
 
 
 async def async_import_historical_data(
     hass: HomeAssistant,
     coordinator: ERedesCoordinator,
 ) -> None:
-    """Import historical energy data from E-REDES.
+    """Append full hours after the last stored hour, preserving the sum baseline.
 
-    This function fetches up to 2 years of historical consumption data
-    and imports it into Home Assistant's long-term statistics.
+    On a gap, stop and retry from that hour on the next import. Never fill gaps
+    with zero or shift historical consumption to the current date. Revisions to
+    already imported hours need a separate, explicit historical rebuild.
     """
-    # Use the sensor's statistic ID so history appears with the sensor
-    statistic_id = f"sensor.e_redes_meter_{coordinator.cpe[-8:].lower()}_daily_energy"
-
-    _LOGGER.warning(
-        "HISTORICAL IMPORT: Starting for CPE %s",
-        coordinator.cpe[-8:],
-    )
-
-    # Check if we already have statistics
+    if coordinator.config_entry.options.get("energy_source", "eredes") != "eredes":
+        return
+    if "recorder" not in hass.config.components:
+        _LOGGER.warning("Historical import requires recorder")
+        return
+    statistic_id = coordinator.statistic_id
     last_stats = await get_instance(hass).async_add_executor_job(
         get_last_statistics,
         hass,
@@ -61,90 +57,42 @@ async def async_import_historical_data(
         True,
         {"sum"},
     )
+    _, end = yesterday_window(dt_util.utcnow(), coordinator.timezone)
+    start = end - timedelta(days=TOTAL_HISTORY_DAYS)
+    initial_sum = 0.0
+    has_history = bool(last_stats and statistic_id in last_stats)
+    if has_history:
+        last = last_stats[statistic_id][0]
+        start = datetime.fromtimestamp(last["start"], UTC) + timedelta(hours=1)
+        if last["sum"] is None:
+            _LOGGER.error("Missing cumulative sum in existing E-REDES statistics")
+            return
+        initial_sum = float(last["sum"])
+    if start >= end:
+        return
 
-    # Always import from 2 years ago to ensure we have full history
-    # The API will just return empty for periods we already have
-    start_date = datetime.now() - timedelta(days=TOTAL_HISTORY_DAYS)
-
-    if last_stats and statistic_id in last_stats:
-        last_stat = last_stats[statistic_id][0]
-        last_stat_date = datetime.fromtimestamp(last_stat["start"])
-        _LOGGER.warning(
-            "HISTORICAL IMPORT: Found stats up to %s, re-importing all",
-            last_stat_date.isoformat(),
-        )
-    else:
-        _LOGGER.warning(
-            "HISTORICAL IMPORT: No existing stats, importing from %s",
-            start_date.isoformat(),
-        )
-
-    end_date = datetime.now()
-
-    # Fetch data in chunks to avoid API timeouts
     all_readings: list[ConsumptionReading] = []
-    current_start = start_date
-
-    while current_start < end_date:
-        current_end = min(
-            current_start + timedelta(days=MAX_DAYS_PER_REQUEST),
-            end_date,
+    cursor = start
+    while cursor < end:
+        stop = min(cursor + timedelta(days=MAX_DAYS_PER_REQUEST), end)
+        # Fail on network/auth/parsing errors; never jump over a failed chunk.
+        consumption = await coordinator.client.get_consumption(
+            coordinator.cpe,
+            cursor.astimezone(coordinator.timezone),
+            stop.astimezone(coordinator.timezone),
         )
-
-        try:
-            _LOGGER.warning(
-                "HISTORICAL IMPORT: Fetching %s to %s",
-                current_start.isoformat(),
-                current_end.isoformat(),
-            )
-            consumption = await coordinator.client.get_consumption(
-                coordinator.cpe,
-                current_start,
-                current_end,
-            )
-            _LOGGER.warning(
-                "HISTORICAL IMPORT: Got %d readings",
-                len(consumption.readings),
-            )
-            all_readings.extend(consumption.readings)
-        except Exception as ex:
-            _LOGGER.error(
-                "HISTORICAL IMPORT: Failed to fetch %s - %s: %s",
-                current_start.isoformat(),
-                current_end.isoformat(),
-                ex,
-            )
-
-        current_start = current_end
-
-    if not all_readings:
-        _LOGGER.warning("HISTORICAL IMPORT: No data found to import")
-        return
-
-    # Sort readings by timestamp
-    all_readings.sort(key=lambda r: r.timestamp)
-
-    total_kwh = sum(r.value_kwh for r in all_readings)
-    _LOGGER.warning(
-        "HISTORICAL IMPORT: Total %d readings, %.3f kWh",
-        len(all_readings),
-        total_kwh,
+        all_readings.extend(consumption.readings)
+        cursor = stop
+    statistics = _aggregate_to_hourly_statistics(
+        all_readings,
+        start,
+        end,
+        coordinator.interval_convention,
+        initial_sum=initial_sum,
+        require_start=has_history,
     )
-
-    # Aggregate to hourly statistics
-    statistics = _aggregate_to_hourly_statistics(all_readings)
-
     if not statistics:
-        _LOGGER.warning("HISTORICAL IMPORT: No statistics generated")
         return
-
-    _LOGGER.warning(
-        "HISTORICAL IMPORT: Generated %d hourly stats, sum=%.3f kWh",
-        len(statistics),
-        statistics[-1]["sum"],
-    )
-
-    _LOGGER.warning("HISTORICAL IMPORT: Creating metadata id=%s", statistic_id)
     metadata = StatisticMetaData(
         has_mean=False,
         has_sum=True,
@@ -152,71 +100,41 @@ async def async_import_historical_data(
         name=f"E-REDES Energy ({coordinator.cpe[-8:]})",
         source=DOMAIN,
         statistic_id=statistic_id,
-        unit_class=None,
+        unit_class="energy",
         unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
     )
-
-    _LOGGER.warning("HISTORICAL IMPORT: Calling async_add_external_statistics...")
-
-    try:
-        async_add_external_statistics(hass, metadata, statistics)
-        _LOGGER.warning(
-            "HISTORICAL IMPORT: SUCCESS - added %d stats for CPE %s",
-            len(statistics),
-            coordinator.cpe[-8:],
-        )
-    except Exception as ex:
-        _LOGGER.exception("HISTORICAL IMPORT: FAILED - %s", ex)
+    async_add_external_statistics(hass, metadata, statistics)
+    _LOGGER.info("Queued %d historical hours for E-REDES", len(statistics))
 
 
 def _aggregate_to_hourly_statistics(
     readings: list[ConsumptionReading],
+    start: datetime,
+    end: datetime,
+    convention: str = "end",
+    *,
+    initial_sum: float = 0.0,
+    require_start: bool = False,
 ) -> list[StatisticData]:
-    """Aggregate 15-minute readings to hourly statistics."""
-    if not readings:
-        _LOGGER.debug("No readings to aggregate")
+    """Aggregate a continuous sequence of complete UTC hours exactly once."""
+    intervals = unique_intervals(readings, start, end, convention)
+    if not intervals:
         return []
-
+    cursor = start.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+    if not require_start:
+        cursor = min(intervals).replace(minute=0, second=0, microsecond=0)
     statistics: list[StatisticData] = []
-    cumulative_sum = 0.0
-
-    # Group readings by hour
-    hourly_data: dict[datetime, float] = {}
-
-    for reading in readings:
-        # Round down to the start of the hour and make timezone-aware (UTC)
-        hour_start = reading.timestamp.replace(
-            minute=0, second=0, microsecond=0, tzinfo=UTC
-        )
-
-        if hour_start not in hourly_data:
-            hourly_data[hour_start] = 0.0
-
-        hourly_data[hour_start] += reading.value_kwh
-
-    _LOGGER.debug(
-        "Aggregated %d readings into %d hourly buckets",
-        len(readings),
-        len(hourly_data),
-    )
-
-    # Convert to sorted list of statistics
-    for hour_start in sorted(hourly_data.keys()):
-        hour_kwh = hourly_data[hour_start]
-        cumulative_sum += hour_kwh
-
-        statistics.append(
-            StatisticData(
-                start=hour_start,
-                state=hour_kwh,
-                sum=cumulative_sum,
-            )
-        )
-
-    _LOGGER.debug(
-        "Created %d statistics, final cumulative sum: %.3f kWh",
-        len(statistics),
-        cumulative_sum,
-    )
-
+    total = initial_sum
+    while cursor + timedelta(hours=1) <= end.astimezone(UTC):
+        stamps = [cursor + INTERVAL * index for index in range(4)]
+        if not all(stamp in intervals for stamp in stamps):
+            if not require_start and not statistics:
+                cursor += timedelta(hours=1)
+                continue
+            _LOGGER.warning("Historical gap at %s; import will retry this hour", cursor)
+            break
+        value = sum(intervals[stamp].value_kwh for stamp in stamps)
+        total += value
+        statistics.append(StatisticData(start=cursor, state=value, sum=total))
+        cursor += timedelta(hours=1)
     return statistics

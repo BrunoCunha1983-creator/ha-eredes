@@ -1,13 +1,17 @@
 {
   "domain": "eredes",
   "name": "E-REDES",
-  "after_dependencies": ["recorder"],
-  "codeowners": ["@mrfyda"],
+  "after_dependencies": [
+    "recorder"
+  ],
+  "codeowners": [
+    "@mrfyda"
+  ],
   "config_flow": true,
-  "documentation": "https://github.com/mrfyda/ha-eredes",
+  "documentation": "https://github.com/BrunoCunha1983-creator/ha-eredes",
   "integration_type": "hub",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/mrfyda/ha-eredes/issues",
   "requirements": [],
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

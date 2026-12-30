@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from http.cookies import SimpleCookie
+from math import isfinite
 from typing import TYPE_CHECKING, Any
 
 from .exceptions import ERedesAuthenticationError, ERedesConnectionError, ERedesError
@@ -43,7 +44,7 @@ class ERedesClient:
     def _parse_cookies(self, cookie_string: str) -> dict[str, str]:
         """Parse a cookie string into a dictionary."""
         cookies: dict[str, str] = {}
-        simple_cookie: SimpleCookie[str] = SimpleCookie()
+        simple_cookie: SimpleCookie = SimpleCookie()
         simple_cookie.load(cookie_string)
         for key, morsel in simple_cookie.items():
             cookies[key] = morsel.value
@@ -72,8 +73,7 @@ class ERedesClient:
         except ERedesAuthenticationError:
             return False
         except ERedesError:
-            # Other errors mean the token is valid but something else failed
-            return True
+            raise
 
     def _get_headers(self) -> dict[str, str]:
         """Get headers for API requests."""
@@ -213,10 +213,7 @@ class ERedesClient:
         try:
             body = data.get("Body", {})
             if not body.get("Success", False):
-                _LOGGER.warning("API returned unsuccessful response")
-                return ConsumptionData(
-                    cpe=cpe, readings=[], start_date=start_date, end_date=end_date
-                )
+                raise ERedesError("API returned unsuccessful response")
 
             result = body.get("Result", {})
             devices = result.get("utilitiesDevices", [])
@@ -240,11 +237,17 @@ class ERedesClient:
                             timestamp = self._parse_timestamp(timestamp_str)
                             if timestamp:
                                 # Value is in kWh, convert to Wh for internal use
+                                if unit not in ("kwh", "wh"):
+                                    raise ERedesError(
+                                        f"Unsupported energy unit: {unit}"
+                                    )
                                 value_wh = (
                                     float(value) * 1000
                                     if unit == "kwh"
                                     else float(value)
                                 )
+                                if not isfinite(value_wh) or value_wh < 0:
+                                    raise ERedesError("Invalid import energy value")
                                 readings.append(
                                     ConsumptionReading(
                                         timestamp=timestamp,
@@ -253,7 +256,7 @@ class ERedesClient:
                                 )
 
         except (KeyError, TypeError, ValueError) as ex:
-            _LOGGER.exception("Error parsing consumption response: %s", ex)
+            raise ERedesError("Malformed consumption response") from ex
 
         # Sort readings by timestamp
         readings.sort(key=lambda r: r.timestamp)
@@ -267,14 +270,14 @@ class ERedesClient:
 
     def _parse_timestamp(self, timestamp_str: str) -> datetime | None:
         """Parse timestamp from ISO format string."""
-        formats = [
-            "%Y-%m-%dT%H:%M:%SZ",
-            "%Y-%m-%dT%H:%M:%S",
-            "%Y-%m-%d %H:%M:%S",
-        ]
-        for fmt in formats:
-            try:
-                return datetime.strptime(timestamp_str, fmt)
-            except ValueError:
-                continue
-        return None
+        try:
+            stamp = datetime.fromisoformat(timestamp_str.replace("Z", "+00:00"))
+            # Existing API examples use Z. An unzoned value is treated as UTC,
+            # explicitly, rather than inheriting the operating system timezone.
+            return (
+                stamp.replace(tzinfo=UTC)
+                if stamp.tzinfo is None
+                else stamp.astimezone(UTC)
+            )
+        except (ValueError, TypeError):
+            return None

@@ -1,0 +1,13 @@
+# Exemplo opcional para configuration.yaml (ou package).
+# Se já tens um utility_meter diário equivalente, seleciona-o nas opções.
+# Substituir pelo sensor REAL de energia importada acumulada A+ do EasyHAN.
+# Não usar potência W/kW, exportação A-, nem somar total e tarifas.
+utility_meter:
+  bc_easyhan_importacao_diaria:
+    name: BC EasyHAN Importação Diária
+    source: sensor.SUBSTITUIR_ENERGIA_IMPORTADA_ACUMULADA_EASYHAN
+    cycle: daily
+    periodically_resetting: false
+    delta_values: false
+    net_consumption: false
+    always_available: false

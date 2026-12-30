@@ -16,6 +16,8 @@ TO_REDACT = {
     CONF_PASSWORD,
     CONF_USERNAME,
     "aat",
+    "session_cookie",
+    "cpe",
     "session",
     "token",
     "nif",
@@ -32,7 +34,7 @@ async def async_get_config_entry_diagnostics(
 
     diagnostics_data: dict[str, Any] = {
         "entry": {
-            "title": entry.title,
+            "title": "E-REDES",
             "data": async_redact_data(dict(entry.data), TO_REDACT),
         },
         "coordinator": {
@@ -43,14 +45,12 @@ async def async_get_config_entry_diagnostics(
 
     if coordinator.data is not None:
         diagnostics_data["data"] = {
-            "today_kwh": coordinator.data.today_kwh,
-            "current_power_w": coordinator.data.current_power_w,
-            "last_update": coordinator.data.last_update.isoformat(),
-            "readings_count": (
-                len(coordinator.data.consumption.readings)
-                if coordinator.data.consumption
-                else 0
+            "yesterday_kwh": coordinator.data.yesterday_kwh,
+            "last_interval_average_power_w": (
+                coordinator.data.last_interval_average_power_w
             ),
+            "last_update": coordinator.data.last_update.isoformat(),
+            "readings_count": len(coordinator.data.consumption.readings),
         }
 
         if coordinator.data.last_reading:

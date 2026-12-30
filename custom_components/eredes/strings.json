@@ -43,20 +43,42 @@
   "options": {
     "step": {
       "init": {
-        "title": "E-REDES Options"
+        "title": "BC EasyHAN comparison and history",
+        "description": "Select a daily, untariffed, midnight utility_meter fed by EasyHAN cumulative imported energy. Compare last_period (yesterday). Energy source only controls new E-REDES imports: select a single source manually in the Energy dashboard. EasyHAN mode retains existing statistics. Interval timestamps: end = end of 15-minute interval; start = beginning. Confirm against an API sample.",
+        "data": {
+          "easyhan_enabled": "Enable comparison",
+          "easyhan_daily_entity": "EasyHAN daily utility meter",
+          "tolerance_kwh": "Absolute tolerance (kWh)",
+          "tolerance_percent": "Relative tolerance (%)",
+          "energy_source": "Energy dashboard source (eredes / easyhan)",
+          "meter_timezone": "Meter timezone",
+          "interval_timestamp": "Interval timestamp (end / start)"
+        }
       }
     },
-    "abort": {
-      "no_options": "No options available for this integration"
+    "error": {
+      "entity_required": "Select the EasyHAN daily utility meter."
     }
   },
   "entity": {
     "sensor": {
       "energy": {
-        "name": "Daily Energy"
+        "name": "Yesterday energy"
       },
       "power": {
-        "name": "Power"
+        "name": "Last interval average power"
+      },
+      "easyhan_kwh": {
+        "name": "EasyHAN yesterday"
+      },
+      "difference_kwh": {
+        "name": "Energy difference"
+      },
+      "difference_percent": {
+        "name": "Energy difference percent"
+      },
+      "comparison_status": {
+        "name": "Comparison status"
       }
     }
   }

@@ -32,3 +32,4 @@ jobs:
         with:
           category: integration
           ignore: brands
+

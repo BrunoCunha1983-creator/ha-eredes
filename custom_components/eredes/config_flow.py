@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from zoneinfo import available_timezones
 
 import voluptuous as vol
 from homeassistant.config_entries import (
@@ -13,6 +14,7 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.core import callback
+from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import CONF_CPE, CONF_SESSION_COOKIE, DOMAIN
@@ -191,11 +193,47 @@ class ERedesConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class ERedesOptionsFlow(OptionsFlow):
-    """Handle E-REDES options."""
+    """Select a comparison helper and exactly one intended Energy source."""
 
     async def async_step_init(
-        self, _user_input: dict[str, Any] | None = None
+        self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Manage the options."""
-        # Currently no options, but this allows future expansion
-        return self.async_abort(reason="no_options")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if user_input.get("easyhan_enabled") and not user_input.get(
+                "easyhan_daily_entity"
+            ):
+                errors["easyhan_daily_entity"] = "entity_required"
+            else:
+                return self.async_create_entry(title="", data=user_input)
+        schema = vol.Schema(
+            {
+                vol.Required("easyhan_enabled", default=False): bool,
+                vol.Optional("easyhan_daily_entity"): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="sensor")
+                ),
+                vol.Required("tolerance_kwh", default=0.5): vol.All(
+                    vol.Coerce(float), vol.Range(min=0, max=1000)
+                ),
+                vol.Required("tolerance_percent", default=5.0): vol.All(
+                    vol.Coerce(float), vol.Range(min=0, max=100)
+                ),
+                vol.Required("energy_source", default="eredes"): vol.In(
+                    ["eredes", "easyhan"]
+                ),
+                vol.Required("meter_timezone", default="Europe/Lisbon"): vol.In(
+                    sorted(available_timezones())
+                ),
+                vol.Required("interval_timestamp", default="end"): vol.In(
+                    ["start", "end"]
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                schema,
+                user_input if user_input is not None else self.config_entry.options,
+            ),
+            errors=errors,
+        )

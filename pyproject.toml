@@ -1,10 +1,10 @@
 [project]
 name = "ha-eredes"
-version = "1.0.0"
+version = "1.1.0"
 description = "E-REDES integration for Home Assistant"
 readme = "README.md"
 license = {text = "MIT"}
-requires-python = ">=3.12"
+requires-python = ">=3.13.2"
 
 [tool.ruff]
 target-version = "py312"
@@ -64,3 +64,4 @@ exclude_lines = [
     "if TYPE_CHECKING:",
     "raise NotImplementedError",
 ]
+

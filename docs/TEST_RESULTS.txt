@@ -1,0 +1,21 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.0, pluggy-1.7.0
+rootdir: /workspace/scratch/9ce9d159ce12/ha-eredes
+configfile: pyproject.toml
+testpaths: tests
+plugins: homeassistant-custom-component-0.13.316, unordered-0.7.0, xdist-3.8.0, requests-mock-1.12.1, socket-0.7.0, sugar-1.0.0, aiohttp-1.1.0, cov-7.0.0, anyio-4.17.0, github-actions-annotate-failures-0.3.0, respx-0.22.0, picked-0.5.1, asyncio-1.3.0, timeout-2.4.0, pytest_freezer-0.4.9, syrupy-5.0.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 62 items
+
+tests/test_api_parser.py .......                                         [ 11%]
+tests/test_comparison.py ...................                             [ 41%]
+tests/test_config_flow.py ......                                         [ 51%]
+tests/test_coordinator_sensor.py ......                                  [ 61%]
+tests/test_historical.py ....                                            [ 67%]
+tests/test_lovelace.py .                                                 [ 69%]
+tests/test_models.py .....                                               [ 77%]
+tests/test_options_lifecycle.py ....                                     [ 83%]
+tests/test_periods.py .........                                          [ 98%]
+tests/test_recorder.py .                                                 [100%]
+
+============================== 62 passed in 0.92s ==============================

@@ -1,0 +1,42 @@
+# Cartão nativo: Painel > Editar > Adicionar cartão > Manual.
+# Substituir apenas o CPE abaixo. Descobre entidades sem depender dos seus nomes.
+type: markdown
+title: E-REDES · BC EasyHAN
+content: |-
+  {% set cpe = 'SUBSTITUIR_PELO_TEU_CPE' %}
+  {% set n = namespace(energy=none, power=none, easyhan=none, delta=none, pct=none, status=none) %}
+  {% for s in states.sensor if s.attributes.get('cpe') == cpe %}
+    {% if s.attributes.get('data_kind') == 'historical' %}
+      {% if s.attributes.get('unit_of_measurement') == 'kWh' %}{% set n.energy = s %}{% endif %}
+      {% if s.attributes.get('unit_of_measurement') == 'W' %}{% set n.power = s %}{% endif %}
+    {% endif %}
+    {% set metric = s.attributes.get('comparison_metric') %}
+    {% if metric == 'easyhan_kwh' %}{% set n.easyhan = s %}{% endif %}
+    {% if metric == 'difference_kwh' %}{% set n.delta = s %}{% endif %}
+    {% if metric == 'difference_percent' %}{% set n.pct = s %}{% endif %}
+    {% if metric == 'status' %}{% set n.status = s %}{% endif %}
+  {% endfor %}
+  {% set labels = {'ok':'Dentro das tolerâncias', 'divergence':'Diferença acima das tolerâncias', 'disabled':'Desativada', 'easyhan_unavailable':'EasyHAN indisponível', 'eredes_stale':'A aguardar E-REDES para o dia correto', 'period_mismatch':'Período do contador não corresponde a ontem', 'invalid_meter':'Usa um contador diário, a recolher, sem tarifas', 'invalid_unit':'Unidade não suportada', 'invalid_value':'Leitura EasyHAN inválida', 'eredes_incomplete':'E-REDES ainda incompleta', 'unavailable':'Integração indisponível'} %}
+  {% if n.energy is none %}
+  Configura o CPE neste cartão e confirma que a integração está carregada.
+  {% else %}
+  **Dia de referência:** {{ n.energy.attributes.get('reference_date', '—') }}
+
+  | Leitura | Valor |
+  |:---|---:|
+  | E-REDES — ontem | {{ n.energy.state if is_number(n.energy.state) else '—' }} kWh |
+  | EasyHAN — ontem | {{ n.easyhan.state if n.easyhan is not none and is_number(n.easyhan.state) else '—' }} kWh |
+  | Diferença (EasyHAN − E-REDES) | {{ n.delta.state if n.delta is not none and is_number(n.delta.state) else '—' }} kWh |
+  | Diferença relativa | {{ n.pct.state if n.pct is not none and is_number(n.pct.state) else '—' }} % |
+  | Potência média histórica (15 min) | {{ n.power.state if n.power is not none and is_number(n.power.state) else '—' }} W |
+
+  **Comparação:** {{ labels.get(n.status.state, n.status.state) if n.status is not none else 'Ativa a comparação nas opções da integração.' }}
+
+  **Cobertura E-REDES:** {{ n.energy.attributes.get('readings_count', 0) }}/{{ n.energy.attributes.get('expected_intervals', '—') }} intervalos · {{ 'Completa' if n.energy.attributes.get('complete', false) else 'Incompleta' }}
+
+  **Última leitura:** {{ n.power.attributes.get('reading_timestamp', '—') if n.power is not none else '—' }}
+
+  **Fonte escolhida para Energia:** {{ n.energy.attributes.get('energy_source', '—') }}
+
+  _A potência acima é histórica. Para potência em tempo real, usa o sensor original do EasyHAN. No painel Energia, seleciona apenas uma fonte para este contador._
+  {% endif %}

@@ -1,15 +1,5 @@
-# Home Assistant core
-homeassistant>=2024.1.0
-
-# Testing
-pytest>=8.0.0
-pytest-asyncio>=0.23.0
-pytest-cov>=4.1.0
-pytest-homeassistant-custom-component>=0.13.0
-
-# Linting and type checking
-ruff>=0.3.0
-mypy>=1.8.0
-
-# Coverage
-coverage>=7.4.0
+# Reproducible Home Assistant test environment (Python 3.13.11).
+# The plugin pins its compatible HA and pytest versions.
+pytest-homeassistant-custom-component==0.13.316
+ruff==0.17.8
+mypy==2.5.0
